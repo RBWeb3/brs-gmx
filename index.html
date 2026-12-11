@@ -571,14 +571,16 @@ function pullGmx(){
 function rpc(to, data){
   return fetch('https://arb1.arbitrum.io/rpc', {method:'POST', headers:{'content-type':'application/json'},
     body:JSON.stringify({jsonrpc:'2.0', id:1, method:'eth_call', params:[{to:to, data:data}, 'latest']})})
-  .then(function(r){ return r.json(); }).then(function(j){ if (!j.result) throw new Error('rpc'); return j.result; });
+  .then(function(r){ return r.json(); }).then(function(j){ if (!j.result) throw new Error('node said: ' + (j.error && j.error.message ? j.error.message : 'no result')); return j.result; });
 }
 function loadPosition(){
   var note = $('loadnote'), addr = $('wallet').value.trim();
   if (!/^0x[0-9a-fA-F]{40}$/.test(addr)){ note.textContent = 'Enter a full 0x wallet address (42 characters).'; return; }
   var acct = addr.toLowerCase();
   note.textContent = 'Reading GMX...';
+  var step = 'market lookup';
   Promise.all([rpc(GMX.reader, marketCallData(GMX.btcMarket)), getJson('/prices/tickers')]).then(function(res){
+    step = 'prices';
     var mk = decodeMarket(res[0]);
     if (!mk) throw new Error('market');
     var find = function(addrx){
@@ -588,8 +590,10 @@ function loadPosition(){
     };
     var pi = find(mk.indexToken), pl = find(mk.longToken), ps = find(mk.shortToken);
     S.cur = Math.round((Number(pi.min) + Number(pi.max)) / 2 / 1e22 * 100) / 100;
+    step = 'position and fees call';
     return rpc(GMX.reader, infoCallData(acct, GMX.btcMarket, {index:pi, long:pl, short:ps}));
   }).then(function(hex){
+    step = 'reading the result';
     var d = decodeInfo(hex, acct);
     if (!d.ok){ note.textContent = d.reason === 'layout' ? 'GMX returned data in a layout this page does not recognize, so I did not use it. GMX may have upgraded its contract.' : 'GMX returned data that does not match this wallet, so I did not use it.'; return; }
     var ps = d.items.filter(function(p){ return p.market.toLowerCase() === GMX.btcMarket && p.sizeInUsd > 0n; });
@@ -601,8 +605,8 @@ function loadPosition(){
     var tm = new Date(); S.fees = {borrow:b.borrow, fund:b.fund, close:b.close, impact:b.impact, at:('0' + tm.getHours()).slice(-2) + ':' + ('0' + tm.getMinutes()).slice(-2)};
     writeFields(); save(); render();
     note.textContent = 'Loaded ' + b.side + ' ' + money(b.size) + ' at ' + px(b.entry) + (ps.length > 1 ? ' (first of ' + ps.length + ' BTC positions)' : '') + ', with the fees GMX currently shows owed.';
-  }).catch(function(){
-    note.textContent = 'Could not read GMX from here. Open a saved copy of this page in a normal browser tab.';
+  }).catch(function(e){
+    note.textContent = 'Failed at: ' + step + ' (' + (e && e.message ? e.message : e) + ').';
   });
 }
 $('load').addEventListener('click', loadPosition);
