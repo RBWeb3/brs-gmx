@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leverage Ladder Simulator</title>
+<meta name="claude:search" content="A calculator for adding to a leveraged perpetual-futures position. You enter your current position and planned adds (price, size, cash), a target price, and how far down you need to survive. It shows average entry, liquidation price, profit and multiple, tests what happens if price bottoms at different levels, and solves for the add size needed to hit a goal. It calculates only and never connects to an exchange. Also called a perp averaging-down or liquidation price calculator.">
+<style>
+:root{--bg:#08091b;--card:#16182e;--ink:#ffffff;--mute:#a0a3c4;--line:#2b2e4a;--accent:#3d51ff;--good:#0ecc83;--bad:#ff4d6a;--inbg:#0e1024;--goodbg:rgba(14,204,131,.13);--badbg:rgba(255,77,106,.13);color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:940px;margin:0 auto;padding:12px 14px 70px}
+h1{font-size:22px;margin:6px 0 2px}
+h2{font-size:15px;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin:0 0 14px}
+.hint{font-size:12.5px;color:var(--mute);margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+label{display:block;font-size:12px;color:var(--mute);margin:0 0 3px}
+input,select,button{font:inherit;font-size:16px;color:var(--ink)}
+input,select{width:100%;padding:8px 9px;border:1px solid var(--line);border-radius:6px;background:var(--inbg)}
+input::placeholder{color:#5f6388}
+button{padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);cursor:pointer}
+button.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--inbg)}
+.seg button{flex:1;border:0;border-radius:0;background:transparent;color:var(--mute);padding:9px 8px}
+.seg button.on.long{background:var(--good);color:#04140d;font-weight:600}
+.seg button.on.short{background:var(--bad);color:#fff;font-weight:600}
+.pos{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:0 0 12px}
+.pos .hd{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:16px;font-weight:600}
+.tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px}
+.tag.long{background:var(--goodbg);color:var(--good)}.tag.short{background:var(--badbg);color:var(--bad)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:12px 10px}
+.pgrid span{display:block;font-size:12px;color:var(--mute);border-bottom:1px dotted #4a4d73;width:max-content;margin-bottom:3px}
+.pgrid b{font-variant-numeric:tabular-nums;font-size:15px;font-weight:500}
+button.sm{font-size:14px;padding:6px 10px}
+.legs{display:grid;gap:8px}
+.leg{display:grid;grid-template-columns:22px 1fr 1fr 1fr auto;gap:8px;align-items:end}
+.leg .n{color:var(--mute);padding-bottom:10px;text-align:center}
+.leg .x{padding:8px 10px}
+.derived{font-size:12px;color:var(--mute);grid-column:2 / -1;margin-top:-4px}
+.note{font-size:12px;color:var(--mute);margin:8px 0 0}
+.err{color:var(--bad);margin:0 0 6px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+#bar{position:sticky;top:0;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:0 0 12px;display:grid;gap:4px;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+#bar .l{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;font-size:14px}
+#bar b{font-variant-numeric:tabular-nums}
+.chip{display:inline-block;padding:1px 8px;border-radius:4px;font-size:12px;font-weight:600}
+.chip.g{background:var(--goodbg);color:var(--good)}.chip.b{background:var(--badbg);color:var(--bad)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.card{border:1px solid var(--line);border-radius:6px;padding:12px;background:#12142a}
+.card h3{margin:0 0 8px;font-size:14px}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px dashed var(--line)}
+.kv:last-child{border-bottom:0}
+.kv span:first-child{color:var(--mute)}
+.kv b{font-variant-numeric:tabular-nums;text-align:right}
+.good{color:var(--good)}.bad{color:var(--bad)}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:560px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:12px;color:var(--mute);font-weight:600}
+tr.ok td{background:var(--goodbg)}tr.no td{background:var(--badbg)}
+details{margin-top:10px}
+summary{cursor:pointer;color:var(--accent);font-size:14px}
+h3.t{font-size:14px;margin:16px 0 6px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>BTC Perp Rescue Simulator</h1>
+<p class="sub">Plan adds to a leveraged position and see where it liquidates, what it earns, and whether it survives your low. It only calculates. Nothing here connects to an exchange or places a trade.</p>
+
+<div id="bar"></div>
+<div id="posbox"></div>
+
+<section>
+<h2>1. Your position</h2>
+<p class="hint">Copy these from your exchange. Liquidation price is the most useful one: it lets the tool match your venue's fees.</p>
+<div class="grid">
+<div><label>Side</label><select id="side" style="display:none"><option value="long">Long</option><option value="short">Short</option></select><div class="seg"><button type="button" data-side="long">Long</button><button type="button" data-side="short">Short</button></div></div>
+<div><label for="entry">Entry price ($)</label><input id="entry" type="number" inputmode="decimal" step="any"></div>
+<div><label for="expo">Position size ($)</label><input id="expo" type="number" inputmode="decimal" step="any"></div>
+<div><label for="coll">Collateral ($)</label><input id="coll" type="number" inputmode="decimal" step="any"></div>
+<div><label for="rliq">Liquidation price shown by exchange ($)</label><input id="rliq" type="number" inputmode="decimal" step="any"></div>
+<div><label for="cur">Current price ($)</label><input id="cur" type="number" inputmode="decimal" step="any"></div>
+</div>
+<div class="row"><button id="gmx" class="sm" type="button">Pull BTC price from GMX</button><label style="margin:0;display:flex;gap:6px;align-items:center"><input id="auto" type="checkbox" style="width:auto"> refresh every 15s</label><span class="note" id="gmxnote" style="margin:0"></span></div>
+<details><summary>Import your BTC position from GMX (wallet address)</summary>
+<p class="hint" style="margin-top:8px">Paste your public wallet address only, never a key or seed phrase. This reads GMX's Reader contract on Arbitrum. It needs a normal browser tab: pages opened inside Claude block outside requests.</p>
+<div class="row" style="margin-top:0"><input id="wallet" type="text" placeholder="0x..." style="flex:1;min-width:220px"><button id="load" class="sm" type="button">Load position</button></div>
+<p class="note" id="loadnote"></p>
+</details>
+<details open><summary>Costs: fees, funding, borrowing, price impact</summary>
+<div class="grid" style="margin-top:8px">
+<div><label for="fee">Trading fee per side (%)</label><input id="fee" type="number" inputmode="decimal" step="any"></div>
+<div><label for="impact">Price impact per side (%)</label><input id="impact" type="number" inputmode="decimal" step="any" placeholder="0"></div>
+<div><label for="borrow">Borrowing rate (% per hour)</label><input id="borrow" type="number" inputmode="decimal" step="any" placeholder="0"></div>
+<div><label for="fund">Funding rate (% per hour)</label><input id="fund" type="number" inputmode="decimal" step="any" placeholder="0"></div>
+<div><label for="mlow">Months from now until the low</label><input id="mlow" type="number" inputmode="decimal" step="any" placeholder="0"></div>
+<div><label for="mtar">Months from now until your target</label><input id="mtar" type="number" inputmode="decimal" step="any" placeholder="0"></div>
+</div>
+<p class="note">Rates are the hourly figures GMX shows on the market panel for your side. Funding: enter a positive number if you pay it, a negative number if you receive it. Carry is charged on position size and comes out of collateral, so it pushes liquidation up the longer you hold. It is applied to the full size for the whole period, which is slightly conservative when adds fill late. Price impact depends on open-interest balance and order size; it is charged on every add and on the final close. Leave these blank and the tool ignores them.</p>
+<div class="grid" style="margin-top:8px"><div><label for="maint">Fee buffer (%) if you leave the exchange liquidation price blank</label><input id="maint" type="number" inputmode="decimal" step="any"></div></div>
+</details>
+<p class="note" id="calnote"></p>
+</section>
+
+<section>
+<h2>2. Your plan</h2>
+<p class="hint">Each add happens when price reaches its trigger. "Cash with it" is new collateral deposited with that add. Use 0 if the cash is already in the position from the up-front deposit below.</p>
+<div class="legs" id="legs"></div>
+<div class="row"><button id="addleg" class="sm" type="button">+ Add another</button></div>
+<div class="grid" style="margin-top:12px">
+<div><label for="topup">Extra collateral, no added size ($)</label><input id="topup" type="number" inputmode="decimal" step="any"></div>
+<div><label for="when">Deposit it</label><select id="when"><option value="start">Up front (safest)</option><option value="end">After the last add</option></select></div>
+</div>
+<p class="note">Why up front matters: until your adds fill, only the collateral already in the position protects it. If your current liquidation price is above a later trigger, price reaches liquidation first.</p>
+</section>
+
+<section>
+<h2>3. Your goal</h2>
+<div class="grid">
+<div><label for="target">Where price ends up ($)</label><input id="target" type="number" inputmode="decimal" step="any"></div>
+<div><label for="surv" id="survlab">Must survive down to ($)</label><input id="surv" type="number" inputmode="decimal" step="any"></div>
+<div><label for="want">Multiple you want (x)</label><input id="want" type="number" inputmode="decimal" step="any"></div>
+<div><label for="bots">Test price lows ($, comma separated)</label><input id="bots" type="text" placeholder="e.g. 41000, 37000, 33000"></div>
+</div>
+</section>
+
+<div id="out"></div>
+
+<section>
+<h2>What it takes to hit your goal</h2>
+<p class="hint">If you add all your dry powder at a single price, how big can the add be while liquidation stays out of reach, and what multiple does that give?</p>
+<div class="grid">
+<div><label for="dry">Dry powder available ($)</label><input id="dry" type="number" inputmode="decimal" step="any"></div>
+<div><label for="fills">Fill prices to test ($, comma separated)</label><input id="fills" type="text" placeholder="e.g. 30000, 27000, 25000"></div>
+</div>
+<div id="solve"></div>
+</section>
+
+<div class="row" style="margin:0 0 8px"><button id="copy" class="pri" type="button">Copy results as text</button><button id="clear" type="button">Clear everything</button><span class="note" id="copied" style="margin:0"></span></div>
+<p class="note">Estimates include only the costs you enter above. Keeper fees and changes in rates over time are not modeled. Your venue's own liquidation price is the one that counts.</p>
+</main>
+<script>
+// ENGINE START
+function liqOf(cfg, Q, E, C){
+  var m = cfg.m, k = cfg.kLow || 0;
+  return cfg.side === 'long' ? (E * (1 + k) - C) / (Q * (1 - m)) : (C + E * (1 - k)) / (Q * (1 + m));
+}
+function totalCap(cfg){
+  var s = cfg.collateral + cfg.topup;
+  for (var i = 0; i < cfg.legs.length; i++) s += cfg.legs[i].m;
+  return s;
+}
+function ladder(cfg){
+  var long = cfg.side === 'long';
+  var Q = cfg.exposure / cfg.entry, E = cfg.exposure, C = cfg.collateral - (cfg.accrued || 0) + (cfg.when === 'start' ? cfg.topup : 0);
+  var rows = [];
+  function mk(label, price, addM, addE, addQ){
+    var liq = liqOf(cfg, Q, E, C), avg = E / Q;
+    var dist = long ? (price - liq) / price : (liq - price) / price;
+    rows.push({label:label, price:price, addM:addM, addE:addE, addQ:addQ, Q:Q, E:E, avg:avg, C:C, liq:liq, dist:dist});
+  }
+  mk('Start', cfg.entry, C, cfg.exposure, Q);
+  for (var i = 0; i < cfg.legs.length; i++){
+    var g = cfg.legs[i];
+    Q += g.e / g.p; E += g.e; C += g.m - g.e * (cfg.fee || 0);
+    mk('Add ' + (i + 1), g.p, g.m, g.e, g.e / g.p);
+  }
+  if (cfg.topup > 0 && cfg.when === 'end'){
+    C += cfg.topup;
+    mk('Top-up', rows[rows.length - 1].price, cfg.topup, 0, 0);
+  }
+  return rows;
+}
+function summarize(rows, cfg){
+  var long = cfg.side === 'long';
+  var last = rows[rows.length - 1];
+  var cap = totalCap(cfg);
+  var fee = cfg.fee || 0, openFees = 0;
+  for (var j = 0; j < cfg.legs.length; j++) openFees += cfg.legs[j].e * fee;
+  var kT = cfg.kT || 0, acc = cfg.accrued || 0;
+  var pnl = function(P){ var gr = long ? last.Q * P - last.E : last.E - last.Q * P; return gr - fee * last.Q * P - openFees - kT * last.E - acc; };
+  var q0 = cfg.exposure / cfg.entry;
+  var base = (long ? q0 * (cfg.target - cfg.entry) : q0 * (cfg.entry - cfg.target)) - fee * q0 * cfg.target - kT * cfg.exposure - acc;
+  var lastAdd = cfg.legs.length ? cfg.legs[cfg.legs.length - 1].p : cfg.entry;
+  var dist = long ? (lastAdd - last.liq) / lastAdd : (last.liq - lastAdd) / lastAdd;
+  var pt = pnl(cfg.target);
+  var noLiq = long && last.liq <= 0;
+  var survives = noLiq || (long ? last.liq < cfg.surv : last.liq > cfg.surv);
+  return {avg:last.avg, C:last.C, cap:cap, Q:last.Q, E:last.E, liq:last.liq, noLiq:noLiq, distLastAdd:dist,
+    pnlTarget:pt, mult:pt / cap, endEquity:cap + pt, baseline:base, fromAdds:pt - base,
+    survives:survives, gap:noLiq ? Infinity : Math.abs(last.liq - cfg.surv), fees:openFees + fee * last.Q * cfg.target, carry:kT * last.E, accrued:acc};
+}
+// Path-aware: price travels from entry toward `low`; adds fill in price order.
+function pathSim(cfg, low){
+  var long = cfg.side === 'long';
+  var Q = cfg.exposure / cfg.entry, E = cfg.exposure, C = cfg.collateral - (cfg.accrued || 0) + (cfg.when === 'start' ? cfg.topup : 0);
+  var legs = cfg.legs.slice().sort(function(a, b){ return long ? b.p - a.p : a.p - b.p; });
+  var cap = totalCap(cfg), filled = 0, dead = null;
+  var fee = cfg.fee || 0, fees = 0, Cin = cfg.collateral + (cfg.when === 'start' ? cfg.topup : 0);
+  function hit(liq, price){ return long ? (liq > 0 && liq >= price) : liq <= price; }
+  for (var i = 0; i < legs.length; i++){
+    var g = legs[i];
+    if (long ? g.p < low : g.p > low) break;
+    var l = liqOf(cfg, Q, E, C);
+    if (hit(l, g.p)){ dead = l; break; }
+    Q += g.e / g.p; E += g.e; C += g.m - g.e * fee; Cin += g.m; fees += g.e * fee; filled++;
+  }
+  if (dead === null && filled === legs.length && cfg.topup > 0 && cfg.when === 'end'){ C += cfg.topup; Cin += cfg.topup; }
+  var liq = liqOf(cfg, Q, E, C);
+  if (dead === null && hit(liq, low)) dead = liq;
+  var avg = E / Q;
+  if (dead !== null) return {low:low, filled:filled, n:legs.length, dead:dead, avg:avg, liq:liq, pnl:-Cin, mult:-Cin / cap};
+  var pnl = (long ? Q * cfg.target - E : E - Q * cfg.target) - fee * Q * cfg.target - fees - (cfg.kT || 0) * E - (cfg.accrued || 0);
+  return {low:low, filled:filled, n:legs.length, dead:null, avg:avg, liq:liq, pnl:pnl, mult:pnl / cap};
+}
+function needAvg(cfg, M){
+  var m = cfg.m, L = cfg.surv, T = cfg.target;
+  return cfg.side === 'long' ? (T / M + L * (1 - m)) / (1 + 1 / M) : (M * L * (1 + m) + T) / (M + 1);
+}
+function solveFill(cfg, p, Ctot){
+  var long = cfg.side === 'long', m = cfg.m, L = cfg.surv, T = cfg.target, f = cfg.fee || 0;
+  var k = cfg.kLow || 0, kT = cfg.kT || 0, acc = cfg.accrued || 0, CtotAll = Ctot;
+  Ctot = Ctot - acc;
+  var Q0 = cfg.exposure / cfg.entry, E0 = cfg.exposure, x;
+  if (long){
+    var a = L * (1 - m), den = (1 + k) + f - a / p, rhs = a * Q0 - E0 * (1 + k) + Ctot;
+    if (den <= 0) x = Infinity; else x = rhs / den;
+  } else {
+    var b = L * (1 + m), den2 = b / p + f - (1 - k), rhs2 = (1 - k) * E0 + Ctot - b * Q0;
+    if (den2 <= 0) x = Infinity; else x = rhs2 / den2;
+  }
+  if (!(x > 0)) return {p:p, x:0, ok:false};
+  if (!isFinite(x)) x = 1e9;
+  var Q = Q0 + x / p, E = E0 + x;
+  var pnl = (long ? Q * T - E : E - Q * T) - f * Q * T - f * x - kT * E - acc;
+  return {p:p, x:x, ok:true, avg:E / Q, mult:pnl / CtotAll, lev:E / CtotAll, pnl:pnl};
+}
+function calibrate(side, entry, expo, coll, rliq){
+  var Q = expo / entry;
+  return side === 'long' ? 1 - (expo - coll) / (Q * rliq) : (coll + expo) / (Q * rliq) - 1;
+}
+var GMX = {
+  reader:'0xAda708aFf0f1D784D28cd8Ff4d6D977fF9599e5D',
+  dataStore:'0xFD70de6b91282D8017aA4E741e9Ae325CAb992d8',
+  referral:'0xe6fab3F0c7199b0d34d7FbE83394fc0e0D06e99d',
+  btcMarket:'0x47c031236e19d024b42f8ae6780e44a573170703',
+  usdc:'0xaf88d065e77c8cc2239327c5edb3a432268e5831',
+  selInfo:'0xb05e0ea0', selMarket:'0x714af34b', ZERO:'0x0000000000000000000000000000000000000000'
+};
+var INFO_WORDS = 73;
+function pad32(hex){ return String(hex).replace(/^0x/, '').toLowerCase().padStart(64, '0'); }
+function marketCallData(market){ return GMX.selMarket + pad32(GMX.dataStore) + pad32(market); }
+function decodeMarket(hex){
+  var w = String(hex).replace(/^0x/, '').match(/.{64}/g) || [];
+  if (w.length !== 4) return null;
+  var a = function(x){ return '0x' + x.slice(24); };
+  return {marketToken:a(w[0]), indexToken:a(w[1]), longToken:a(w[2]), shortToken:a(w[3])};
+}
+function infoCallData(account, market, prices){
+  var n = function(x){ return pad32(BigInt(x).toString(16)); };
+  var pr = function(p){ return n(p.min) + n(p.max); };
+  var head = [pad32(GMX.dataStore), pad32(GMX.referral), pad32(account), n(256), n(320), pad32(GMX.ZERO), n(0), n(20)].join('');
+  var mk = n(1) + pad32(market);
+  var pp = n(1) + pr(prices.index) + pr(prices.long) + pr(prices.short);
+  return GMX.selInfo + head + mk + pp;
+}
+function toInt(wd){ var v = BigInt('0x' + wd); return v >= (1n << 255n) ? v - (1n << 256n) : v; }
+function decodeInfo(hex, account){
+  var w = String(hex).replace(/^0x/, '').match(/.{64}/g) || [];
+  if (w.length < 2) return {ok:false, reason:'empty'};
+  var off = Number(BigInt('0x' + w[0])) / 32, n = Number(BigInt('0x' + w[off]));
+  if (!(n >= 0 && n < 100) || w.length !== off + 1 + n * INFO_WORDS) return {ok:false, reason:'layout'};
+  var out = [];
+  for (var i = 0; i < n; i++){
+    var b = off + 1 + i * INFO_WORDS, u = function(k){ return BigInt('0x' + w[b + k]); };
+    if (('0x' + w[b + 1].slice(24)) !== String(account).toLowerCase()) return {ok:false, reason:'account'};
+    out.push({market:'0x' + w[b + 2].slice(24), collateralToken:'0x' + w[b + 3].slice(24),
+      sizeInUsd:u(4), sizeInTokens:u(5), collateralAmount:u(6), isLong:u(19) !== 0n,
+      fundingFeeAmount:u(33), borrowingFeeUsd:u(39), positionFeeAmount:u(58),
+      totalImpactUsd:toInt(w[b + 67]), basePnlUsd:toInt(w[b + 69])});
+  }
+  return {ok:true, items:out};
+}
+function readPosition(p){
+  var sizeUsd = Number(p.sizeInUsd) / 1e30;
+  var entry = Number(p.sizeInUsd) / Number(p.sizeInTokens) / 1e22;
+  var usdc = p.collateralToken.toLowerCase() === GMX.usdc;
+  var dec = usdc ? 1e6 : NaN;
+  var close = Number(p.positionFeeAmount) / dec;
+  return {side:p.isLong ? 'long' : 'short', size:sizeUsd, entry:entry, usdc:usdc,
+    collateral:Number(p.collateralAmount) / dec, borrow:Number(p.borrowingFeeUsd) / 1e30,
+    fund:Number(p.fundingFeeAmount) / dec, close:close, impact:Number(p.totalImpactUsd) / 1e30,
+    pnl:Number(p.basePnlUsd) / 1e30, feeOk:isFinite(close) && close >= sizeUsd * 0.0002 && close <= sizeUsd * 0.002};
+}
+// ENGINE END
+
+(function(){
+var $ = function(id){ return document.getElementById(id); };
+var KEY = 'lls-v3';
+function blank(){ return {fees:null, side:'long', cur:'', entry:'', expo:'', coll:'', rliq:'', maint:0.76, fee:0.06, impact:'', borrow:'', fund:'', mlow:'', mtar:'',
+  wallet:'', topup:'', when:'start', target:'', surv:'', want:'', bots:'', fills:'', dry:'', legs:[]}; }
+var S = blank();
+try { var saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved && saved.legs) S = Object.assign(blank(), saved); } catch(e){}
+var fields = ['side','cur','entry','expo','coll','rliq','maint','fee','impact','borrow','fund','mlow','mtar','wallet','topup','when','target','surv','want','bots','fills','dry'];
+
+function money(x){ var a = Math.abs(x); return (x < 0 ? '-' : '') + '$' + a.toLocaleString('en-US', {minimumFractionDigits: a >= 1000 ? 0 : 2, maximumFractionDigits: a >= 1000 ? 0 : 2}); }
+function px(x){ return '$' + x.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function pxs(x){ return '$' + Math.round(x).toLocaleString('en-US'); }
+function pct(x){ return (x * 100).toFixed(1) + '%'; }
+function mx(x){ return x.toFixed(1) + 'x'; }
+function num(v){ return v === '' || v === null || v === undefined ? NaN : parseFloat(v); }
+function list(s){ return String(s).split(/[ ,;]+/).map(parseFloat).filter(function(x){ return x > 0; }); }
+function liqText(l, side){ return side === 'long' && l <= 0 ? 'none (cannot liquidate)' : px(l); }
+
+function writeFields(){
+  fields.forEach(function(k){ $(k).value = S[k] === undefined || S[k] === null ? '' : S[k]; });
+  renderLegs();
+}
+function renderLegs(){
+  var box = $('legs'); box.innerHTML = '';
+  S.legs.forEach(function(g, i){
+    var d = document.createElement('div'); d.className = 'leg';
+    var ex = num(g.e), mg = num(g.m);
+    var der = ex > 0 ? 'Leverage on this add: ' + (mg > 0 ? (ex / mg).toFixed(1) + 'x' : 'paid from collateral already in the position') : '';
+    d.innerHTML = '<div class="n">' + (i + 1) + '</div>' +
+      '<div><label>Trigger price ($)</label><input type="number" inputmode="decimal" step="any" data-i="' + i + '" data-k="p" value="' + (g.p === undefined ? '' : g.p) + '"></div>' +
+      '<div><label>Size added ($)</label><input type="number" inputmode="decimal" step="any" data-i="' + i + '" data-k="e" value="' + (g.e === undefined ? '' : g.e) + '"></div>' +
+      '<div><label>Cash with it ($)</label><input type="number" inputmode="decimal" step="any" data-i="' + i + '" data-k="m" value="' + (g.m === undefined ? '' : g.m) + '"></div>' +
+      '<button class="x" type="button" data-rm="' + i + '" aria-label="Remove add ' + (i + 1) + '">✕</button>' +
+      '<div class="derived" id="der' + i + '">' + der + '</div>';
+    box.appendChild(d);
+  });
+}
+function updateDerived(){
+  S.legs.forEach(function(g, i){
+    var el = $('der' + i); if (!el) return;
+    var ex = num(g.e), mg = num(g.m);
+    el.textContent = ex > 0 ? 'Leverage on this add: ' + (mg > 0 ? (ex / mg).toFixed(1) + 'x' : 'paid from collateral already in the position') : '';
+  });
+}
+function readState(){ fields.forEach(function(k){ S[k] = $(k).value; }); }
+
+function buildCfg(){
+  var errs = [];
+  var side = S.side;
+  var entry = num(S.entry), expo = num(S.expo), coll = num(S.coll), rliq = num(S.rliq), maint = num(S.maint);
+  var target = num(S.target), topup = num(S.topup), surv = num(S.surv), want = num(S.want);
+  var acc0 = S.fees ? S.fees.borrow + S.fees.fund : 0; if (!isFinite(acc0) || acc0 < 0) acc0 = 0;
+  if (!(entry > 0)) errs.push('Enter your entry price.');
+  if (!(expo > 0)) errs.push('Enter your position size.');
+  if (!(coll > 0)) errs.push('Enter your collateral.');
+  if (!(target > 0)) errs.push('Enter where price ends up.');
+  if (!(surv > 0)) errs.push('Enter the price you must survive down to.');
+  var legs = [];
+  S.legs.forEach(function(g, i){
+    var p = num(g.p), e = num(g.e), m = num(g.m);
+    if (!isFinite(m) || m < 0) m = 0;
+    if (!(p > 0) || !(e > 0)) errs.push('Add ' + (i + 1) + ': needs a trigger price and a size above 0.');
+    else legs.push({p:p, e:e, m:m});
+  });
+  if (errs.length) return {errs:errs};
+  var mm, note;
+  if (rliq > 0){
+    mm = calibrate(side, entry, expo, coll - acc0, rliq);
+    if (!isFinite(mm) || mm < 0 || mm > 0.5){ return {errs:['The exchange liquidation price does not fit the size and collateral above. Check it or clear it.']}; }
+    note = 'Matched to your exchange: implied fee buffer ' + (mm * 100).toFixed(2) + '% of position size, applied to every step. This is an estimate.';
+  } else {
+    mm = isFinite(maint) && maint > 0 ? maint / 100 : 0;
+    note = mm > 0 ? 'Using a ' + (mm * 100).toFixed(2) + '% fee buffer (default taken from your earlier GMX position; enter GMX\'s liquidation price to match it exactly).' : 'No fee buffer, so liquidation prices shown are best-case. Enter your exchange liquidation price to match it.';
+  }
+  var z = function(v){ var n = num(v); return isFinite(n) ? n : 0; };
+  var rate = (z(S.borrow) + z(S.fund)) / 100, HPM = 730;
+  var feeAll = (z(S.fee === '' ? 0.06 : S.fee) + z(S.impact)) / 100;
+  return {errs:[], note:note, cfg:{accrued:acc0, kLow:rate * HPM * z(S.mlow), kT:rate * HPM * z(S.mtar), side:side, entry:entry, exposure:expo, collateral:coll, legs:legs, m:mm,
+    topup:isFinite(topup) && topup > 0 ? topup : 0, when:S.when === 'end' ? 'end' : 'start', fee:feeAll, target:target, surv:surv, want:isFinite(want) && want > 0 ? want : 0}};
+}
+function kv(a, b, cls){ return '<div class="kv"><span>' + a + '</span><b' + (cls ? ' class="' + cls + '"' : '') + '>' + b + '</b></div>'; }
+function card(title, s, cfg){
+  var h = '<div class="card"><h3>' + title + '</h3>';
+  h += kv('Total position size', money(s.E));
+  h += kv('Total capital in', money(s.cap));
+  h += kv('Average entry', px(s.avg));
+  h += kv('Liquidation (est.)', liqText(s.liq, cfg.side));
+  if (!s.noLiq) h += kv('Distance from your last add', pct(s.distLastAdd));
+  h += kv('Profit at ' + px(cfg.target), money(s.pnlTarget), s.pnlTarget >= 0 ? 'good' : 'bad');
+  h += kv('Multiple on capital', mx(s.mult), s.mult >= 0 ? 'good' : 'bad');
+  h += kv('Ending equity', money(s.endEquity));
+  if (s.fees > 0.005 || s.carry) h += kv('Fees and impact (open + close)', money(-s.fees));
+  if (s.accrued) h += kv('Borrowing + funding already owed', money(-s.accrued));
+  if (s.carry) h += kv('Funding + borrowing to target', money(-s.carry));
+  h += kv('Original position alone', money(s.baseline));
+  h += kv('Added by your plan', money(s.fromAdds));
+  h += kv('Survives down to ' + px(cfg.surv), s.survives ? (s.noLiq ? 'Yes' : 'Yes, by ' + px(s.gap)) : 'No, liquidated ' + px(s.gap) + ' too soon', s.survives ? 'good' : 'bad');
+  return h + '</div>';
+}
+function nowBlock(cfg, start){
+  var cur = num(S.cur);
+  if (!(cur > 0)) return '';
+  var long = cfg.side === 'long', q0 = cfg.exposure / cfg.entry;
+  var upnl = long ? q0 * (cur - cfg.entry) : q0 * (cfg.entry - cur);
+  var h = '<div class="card" style="margin-bottom:12px"><h3>Right now at ' + px(cur) + '</h3>';
+  h += kv('Unrealized profit/loss, before fees', money(upnl), upnl >= 0 ? 'good' : 'bad');
+  h += kv('Current liquidation (est.)', liqText(start.liq, cfg.side));
+  if (!(long && start.liq <= 0)){
+    var dist = long ? (cur - start.liq) / cur : (start.liq - cur) / cur;
+    h += kv('Distance from price to liquidation', pct(dist), dist < 0.1 ? 'bad' : '');
+  }
+  var next = null;
+  cfg.legs.forEach(function(g){ if (long ? g.p < cur : g.p > cur){ if (!next || (long ? g.p > next.p : g.p < next.p)) next = g; } });
+  h += kv('Next planned add', next ? px(next.p) + ' (' + pct(Math.abs(next.p - cur) / cur) + ' away)' : 'none ahead of price');
+  return h + '</div>';
+}
+function scenarioTable(cfg){
+  var lows = list(S.bots);
+  if (!lows.length) return {html:'', text:''};
+  lows.sort(function(a, b){ return cfg.side === 'long' ? b - a : a - b; });
+  var h = '<h3 class="t">If price bottoms at...</h3><p class="hint">Path-aware: price travels from your entry to each low, your adds fill in order, and the position can be liquidated on the way. Multiple is on all the capital you planned, filled or not.</p><div class="tw"><table><thead><tr><th>Low</th><th>Adds filled</th><th>Average entry</th><th>Liquidation</th><th>Result at ' + pxs(cfg.target) + '</th><th>Multiple</th></tr></thead><tbody>';
+  var t = 'If price bottoms at...\n';
+  lows.forEach(function(low){
+    var r = pathSim(cfg, low);
+    var res = r.dead !== null ? 'Liquidated near ' + pxs(r.dead) : money(r.pnl);
+    var cls = r.dead !== null ? 'no' : (cfg.want && r.mult >= cfg.want ? 'ok' : '');
+    h += '<tr class="' + cls + '"><td>' + pxs(low) + '</td><td>' + r.filled + ' of ' + r.n + '</td><td>' + pxs(r.avg) + '</td><td>' + (cfg.side === 'long' && r.liq <= 0 ? 'none' : pxs(r.liq)) + '</td><td>' + res + '</td><td>' + (r.dead !== null ? '-100%' : mx(r.mult)) + '</td></tr>';
+    t += pxs(low) + ': ' + r.filled + '/' + r.n + ' adds, avg ' + pxs(r.avg) + ', ' + res + ', ' + (r.dead !== null ? 'wiped out' : mx(r.mult)) + '\n';
+  });
+  h += '</tbody></table></div><p class="note">Green rows reach your wanted multiple. Red rows are liquidated before price bottoms.</p>';
+  return {html:h, text:t};
+}
+function ladderTable(rows, title, side){
+  var h = '<details><summary>' + title + '</summary><div class="tw"><table><thead><tr><th>Step</th><th>Price</th><th>Cash added</th><th>Size added</th><th>Total BTC</th><th>Avg entry</th><th>Collateral</th><th>Liquidation</th></tr></thead><tbody>';
+  rows.forEach(function(r){
+    h += '<tr><td>' + r.label + '</td><td>' + px(r.price) + '</td><td>' + money(r.addM) + '</td><td>' + money(r.addE) + '</td><td>' + r.Q.toFixed(4) + '</td><td>' + px(r.avg) + '</td><td>' + money(r.C) + '</td><td>' + (side === 'long' && r.liq <= 0 ? 'none' : px(r.liq)) + '</td></tr>';
+  });
+  return h + '</tbody></table></div></details>';
+}
+function solveHtml(cfg){
+  var Ctot = cfg.collateral + (isFinite(num(S.dry)) ? num(S.dry) : 0);
+  var fills = list(S.fills);
+  var long = cfg.side === 'long';
+  var h = '', t = '';
+  if (cfg.want){
+    var A = needAvg(cfg, cfg.want);
+    h += '<p style="margin:8px 0"><b>To reach ' + mx(cfg.want) + ' at ' + pxs(cfg.target) + ' and stay alive down to ' + pxs(cfg.surv) + ', your average entry must be ' + (long ? 'at or below ' : 'at or above ') + pxs(A) + '.</b> Your position now averages ' + pxs(cfg.entry) + ', so the adds have to pull it ' + (long ? 'down' : 'up') + ' a long way.</p>';
+    t += 'Needed average entry for ' + mx(cfg.want) + ': ' + (long ? '<= ' : '>= ') + pxs(A) + '\n';
+  }
+  if (fills.length){
+    h += '<div class="tw"><table><thead><tr><th>Single add at</th><th>Max size</th><th>Average entry</th><th>Total leverage</th><th>Multiple at ' + pxs(cfg.target) + '</th></tr></thead><tbody>';
+    t += 'Single add at | max size | avg | leverage | multiple\n';
+    fills.forEach(function(p){
+      var r = solveFill(cfg, p, Ctot);
+      if (!r.ok){ h += '<tr class="no"><td>' + pxs(p) + '</td><td colspan="4">No add size works: liquidation would sit past your limit even with no add.</td></tr>'; t += pxs(p) + ': not feasible\n'; return; }
+      var cls = cfg.want && r.mult >= cfg.want ? 'ok' : '';
+      h += '<tr class="' + cls + '"><td>' + pxs(p) + '</td><td>' + money(r.x) + '</td><td>' + pxs(r.avg) + '</td><td>' + r.lev.toFixed(2) + 'x</td><td>' + mx(r.mult) + '</td></tr>';
+      t += pxs(p) + ': size ' + money(r.x) + ', avg ' + pxs(r.avg) + ', ' + r.lev.toFixed(2) + 'x, ' + mx(r.mult) + '\n';
+    });
+    h += '</tbody></table></div><p class="note">Assumes all dry powder is in the position from the start, so the add itself needs no new cash. Green rows reach your wanted multiple. This only pays if price actually trades down to the fill price; if the low is higher, the add never fills.</p>';
+  }
+  return {html:h, text:t};
+}
+var lastText = '';
+function posPanel(){
+  var entry = num(S.entry), expo = num(S.expo), coll = num(S.coll), cur = num(S.cur), rliq = num(S.rliq);
+  var long = S.side !== 'short';
+  var h = '<div class="pos"><div class="hd">BTC/USD <span class="tag ' + (long ? 'long' : 'short') + '">' + (long ? 'Long' : 'Short') + '</span></div><div class="pgrid">';
+  var dash = '<b>-</b>';
+  var okp = entry > 0 && expo > 0 && coll > 0;
+  var F = S.fees, acc = F ? F.borrow + F.fund : 0, cl = F ? F.close : 0;
+  var upnl = okp && cur > 0 ? (expo / entry) * (long ? cur - entry : entry - cur) : NaN;
+  var liq = NaN;
+  if (okp){
+    var mm = rliq > 0 ? calibrate(S.side, entry, expo, coll - acc, rliq) : (num(S.maint) > 0 ? num(S.maint) / 100 : 0);
+    if (isFinite(mm) && mm >= 0 && mm < 0.5) liq = liqOf({side:S.side, m:mm}, expo / entry, expo, coll - acc);
+  }
+  function cell(l, v){ return '<div><span>' + l + '</span>' + v + '</div>'; }
+  h += cell('Size', okp || expo > 0 ? '<b>' + money(expo) + '</b>' : dash);
+  h += cell('Net value', isFinite(upnl) ? '<b>' + money(coll + upnl - acc - cl) + '</b>' : dash);
+  h += cell('Collateral', coll > 0 ? '<b>' + money(coll) + '</b>' : dash);
+  h += cell('Leverage', okp ? '<b>' + (expo / coll).toFixed(2) + 'x</b>' : dash);
+  h += cell('Entry price', entry > 0 ? '<b>' + px(entry) + '</b>' : dash);
+  h += cell('Mark price', cur > 0 ? '<b>' + px(cur) + '</b>' : dash);
+  h += cell('Liq. price', isFinite(liq) ? '<b>' + (long && liq <= 0 ? 'None' : px(liq)) + '</b>' : dash);
+  h += cell(F ? 'PnL after fees' : 'PnL before fees', isFinite(upnl) ? '<b class="' + (upnl - acc - cl >= 0 && F || upnl >= 0 && !F ? 'good' : 'bad') + '">' + money(F ? upnl - acc - cl : upnl) + '</b>' : dash);
+  if (F){ h += cell('Borrowing owed', '<b>' + money(F.borrow) + '</b>') + cell('Funding owed', '<b>' + money(F.fund) + '</b>') + cell('Closing fee', '<b>' + money(F.close) + '</b>'); }
+  return h + '</div>' + (F ? '<p class="note" style="margin:10px 0 0">Fees read from GMX at ' + F.at + '. Borrowing and funding keep accruing, so reload to refresh.</p>' : '') + '</div>';
+}
+function render(){
+  var r = buildCfg(), out = $('out'), bar = $('bar');
+  $('posbox').innerHTML = posPanel();
+  Array.prototype.forEach.call(document.querySelectorAll('.seg button'), function(b){ b.className = b.dataset.side === S.side ? 'on ' + S.side : ''; });
+  $('survlab').textContent = S.side === 'short' ? 'Must survive up to ($)' : 'Must survive down to ($)';
+  if (r.errs.length){
+    var empty = !(num(S.entry) > 0) && !(num(S.expo) > 0) && !(num(S.coll) > 0);
+    var e = '<p class="note" style="margin:0">' + (empty ? 'Enter your position below to begin.' : 'Still needed for results: ' + r.errs.map(function(x){ return x.replace(/^Enter /, '').replace(/\.$/, ''); }).join('; ') + '.') + '</p>';
+    out.innerHTML = ''; bar.innerHTML = e; $('solve').innerHTML = ''; $('calnote').textContent = ''; lastText = ''; return;
+  }
+  $('calnote').textContent = r.note;
+  var cfg = r.cfg;
+  var rows = ladder(cfg), s = summarize(rows, cfg);
+  var cfgNo = JSON.parse(JSON.stringify(cfg)); cfgNo.topup = 0;
+  var showBoth = cfg.topup > 0 && cfg.legs.length > 0 && cfg.legs.every(function(g){ return g.m > 0; });
+  var rowsNo = showBoth ? ladder(cfgNo) : null, sNo = showBoth ? summarize(rowsNo, cfgNo) : null;
+  var main = s;
+  bar.innerHTML = '<div class="l"><span>Your plan:</span><span>Liquidation <b>' + (main.noLiq ? 'none' : pxs(main.liq)) + '</b></span><span><b>' + mx(main.mult) + '</b> at ' + pxs(cfg.target) + '</span><span class="chip ' + (main.survives ? 'g' : 'b') + '">' + (main.survives ? 'Survives to ' + pxs(cfg.surv) : 'Liquidated before ' + pxs(cfg.surv)) + '</span></div>' +
+    (showBoth ? '<div class="l" style="color:var(--mute)"><span>Without the extra collateral:</span><span>Liquidation <b>' + pxs(sNo.liq) + '</b></span><span><b>' + mx(sNo.mult) + '</b></span></div>' : '');
+  var html = nowBlock(cfg, rows[0]) + '<section><h2>Results</h2><div class="cols" style="margin-top:8px">' + card('Your plan', s, cfg) + (showBoth ? card('Same plan without the extra ' + money(cfg.topup), sNo, cfgNo) : '') + '</div>';
+  var sc = scenarioTable(cfg);
+  html += sc.html + ladderTable(rows, 'Step-by-step ladder', cfg.side) + '</section>';
+  out.innerHTML = html;
+  var sv = solveHtml(cfg); $('solve').innerHTML = sv.html;
+  var tx = 'Your plan: avg entry ' + px(s.avg) + ', liquidation ' + liqText(s.liq, cfg.side) + ', profit at ' + px(cfg.target) + ' ' + money(s.pnlTarget) + ', ' + mx(s.mult) + ' on ' + money(s.cap) + ', ' + (s.survives ? 'survives' : 'liquidated before') + ' ' + px(cfg.surv) + '\n';
+  rows.forEach(function(x){ tx += x.label + ' | ' + px(x.price) + ' | size ' + money(x.addE) + ' | avg ' + px(x.avg) + ' | collateral ' + money(x.C) + ' | liq ' + (cfg.side === 'long' && x.liq <= 0 ? 'none' : px(x.liq)) + '\n'; });
+  lastText = tx + sc.text + sv.text + 'Estimates include only the fees, funding, borrowing and price impact entered.';
+}
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
+function update(){ readState(); save(); render(); }
+
+document.addEventListener('input', function(e){
+  var t = e.target;
+  if (t.dataset && t.dataset.i !== undefined){ S.legs[+t.dataset.i][t.dataset.k] = t.value === '' ? '' : parseFloat(t.value); updateDerived(); save(); render(); }
+  else if (fields.indexOf(t.id) > -1){ update(); }
+});
+document.addEventListener('change', function(e){ if (e.target.id === 'side' || e.target.id === 'when') update(); });
+document.addEventListener('click', function(e){
+  var t = e.target;
+  if (t.dataset && t.dataset.rm !== undefined){ S.legs.splice(+t.dataset.rm, 1); renderLegs(); save(); render(); }
+  if (t.dataset && t.dataset.side){ S.side = t.dataset.side; $('side').value = S.side; update(); }
+});
+$('addleg').addEventListener('click', function(){
+  var last = S.legs[S.legs.length - 1];
+  var p = last && num(last.p) > 0 ? Math.round(num(last.p) * (S.side === 'long' ? 0.95 : 1.05)) : Math.round(num(S.entry) * 0.9);
+  S.legs.push({p:p, e:1000, m:0}); renderLegs(); save(); render();
+});
+var HOSTS = ['https://arbitrum-api.gmxinfra.io', 'https://arbitrum-api-fallback.gmxinfra.io'];
+function getJson(path){
+  var i = 0;
+  function tryNext(){
+    if (i >= HOSTS.length) return Promise.reject(new Error('unreachable'));
+    var url = HOSTS[i++] + path;
+    return fetch(url).then(function(r){ if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).catch(tryNext);
+  }
+  return tryNext();
+}
+var decimals = null;
+function btcDecimals(){
+  if (decimals !== null) return Promise.resolve(decimals);
+  return getJson('/tokens').then(function(j){
+    var l = Array.isArray(j) ? j : (j && j.tokens) || [];
+    var t = l.filter(function(x){ return x.symbol === 'BTC'; })[0];
+    decimals = t && isFinite(+t.decimals) ? +t.decimals : 8;
+    return decimals;
+  }).catch(function(){ decimals = 8; return 8; });
+}
+function pullGmx(){
+  var note = $('gmxnote');
+  note.textContent = 'Fetching...';
+  Promise.all([getJson('/prices/tickers'), btcDecimals()]).then(function(res){
+    var t = res[0].filter(function(x){ return x.tokenSymbol === 'BTC'; })[0];
+    if (!t) throw new Error('no BTC ticker');
+    var mid = (parseFloat(t.minPrice) + parseFloat(t.maxPrice)) / 2 / Math.pow(10, 30 - res[1]);
+    S.cur = Math.round(mid * 100) / 100; $('cur').value = S.cur; save(); render();
+    note.textContent = 'GMX BTC ' + px(S.cur) + ', ' + Math.max(0, Math.round(Date.now() / 1000 - t.timestamp)) + 's old.';
+  }).catch(function(){
+    note.textContent = 'Could not reach GMX from here. Pages opened inside Claude block outside requests, so use a saved copy in a normal browser tab, or type the price in.';
+  });
+}
+function rpc(to, data){
+  return fetch('https://arb1.arbitrum.io/rpc', {method:'POST', headers:{'content-type':'application/json'},
+    body:JSON.stringify({jsonrpc:'2.0', id:1, method:'eth_call', params:[{to:to, data:data}, 'latest']})})
+  .then(function(r){ return r.json(); }).then(function(j){ if (!j.result) throw new Error('rpc'); return j.result; });
+}
+function loadPosition(){
+  var note = $('loadnote'), addr = $('wallet').value.trim();
+  if (!/^0x[0-9a-fA-F]{40}$/.test(addr)){ note.textContent = 'Enter a full 0x wallet address (42 characters).'; return; }
+  var acct = addr.toLowerCase();
+  note.textContent = 'Reading GMX...';
+  Promise.all([rpc(GMX.reader, marketCallData(GMX.btcMarket)), getJson('/prices/tickers')]).then(function(res){
+    var mk = decodeMarket(res[0]);
+    if (!mk) throw new Error('market');
+    var find = function(addrx){
+      var t = res[1].filter(function(x){ return String(x.tokenAddress).toLowerCase() === addrx.toLowerCase(); })[0];
+      if (!t) throw new Error('price');
+      return {min:BigInt(t.minPrice), max:BigInt(t.maxPrice), raw:t};
+    };
+    var pi = find(mk.indexToken), pl = find(mk.longToken), ps = find(mk.shortToken);
+    S.cur = Math.round((Number(pi.min) + Number(pi.max)) / 2 / 1e22 * 100) / 100;
+    return rpc(GMX.reader, infoCallData(acct, GMX.btcMarket, {index:pi, long:pl, short:ps}));
+  }).then(function(hex){
+    var d = decodeInfo(hex, acct);
+    if (!d.ok){ note.textContent = d.reason === 'layout' ? 'GMX returned data in a layout this page does not recognize, so I did not use it. GMX may have upgraded its contract.' : 'GMX returned data that does not match this wallet, so I did not use it.'; return; }
+    var ps = d.items.filter(function(p){ return p.market.toLowerCase() === GMX.btcMarket && p.sizeInUsd > 0n; });
+    if (!ps.length){ note.textContent = 'No open BTC/USD position found for that address.'; return; }
+    var b = readPosition(ps[0]);
+    if (!b.usdc){ note.textContent = 'Found a BTC position, but its collateral is not USDC. Enter the numbers by hand.'; return; }
+    if (!b.feeOk){ note.textContent = 'Position found, but the fee figures look off (closing fee ' + money(b.close) + '), so I did not load them. Nothing was changed.'; return; }
+    S.side = b.side; S.entry = Math.round(b.entry * 100) / 100; S.expo = Math.round(b.size * 100) / 100; S.coll = Math.round(b.collateral * 100) / 100; S.rliq = '';
+    var tm = new Date(); S.fees = {borrow:b.borrow, fund:b.fund, close:b.close, impact:b.impact, at:('0' + tm.getHours()).slice(-2) + ':' + ('0' + tm.getMinutes()).slice(-2)};
+    writeFields(); save(); render();
+    note.textContent = 'Loaded ' + b.side + ' ' + money(b.size) + ' at ' + px(b.entry) + (ps.length > 1 ? ' (first of ' + ps.length + ' BTC positions)' : '') + ', with the fees GMX currently shows owed.';
+  }).catch(function(){
+    note.textContent = 'Could not read GMX from here. Open a saved copy of this page in a normal browser tab.';
+  });
+}
+$('load').addEventListener('click', loadPosition);
+$('clear').addEventListener('click', function(){ S = blank(); writeFields(); save(); render(); });
+var timer = null;
+$('gmx').addEventListener('click', pullGmx);
+$('auto').addEventListener('change', function(){
+  if (timer){ clearInterval(timer); timer = null; }
+  if ($('auto').checked){ pullGmx(); timer = setInterval(pullGmx, 15000); }
+});
+$('copy').addEventListener('click', function(){
+  var done = function(msg){ $('copied').textContent = msg; setTimeout(function(){ $('copied').textContent = ''; }, 2500); };
+  try { navigator.clipboard.writeText(lastText).then(function(){ done('Copied.'); }, function(){ done('Copy was blocked here. Select the text manually.'); }); }
+  catch(e){ done('Copy was blocked here. Select the text manually.'); }
+});
+writeFields(); render();
+})();
+</script>
+</body>
+</html>
