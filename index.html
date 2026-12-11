@@ -250,7 +250,7 @@ var GMX = {
   referral:'0xe6fab3F0c7199b0d34d7FbE83394fc0e0D06e99d',
   btcMarket:'0x47c031236e19d024b42f8ae6780e44a573170703',
   usdc:'0xaf88d065e77c8cc2239327c5edb3a432268e5831',
-  selInfo:'0xb05e0ea0', selMarket:'0x714af34b', ZERO:'0x0000000000000000000000000000000000000000'
+  selInfo:'0xb05e0ea0', selMarket:'0x714af34b', selPos:'0x77cfb162', ZERO:'0x0000000000000000000000000000000000000000'
 };
 var INFO_WORDS = 73;
 function pad32(hex){ return String(hex).replace(/^0x/, '').toLowerCase().padStart(64, '0'); }
@@ -261,12 +261,30 @@ function decodeMarket(hex){
   var a = function(x){ return '0x' + x.slice(24); };
   return {marketToken:a(w[0]), indexToken:a(w[1]), longToken:a(w[2]), shortToken:a(w[3])};
 }
-function infoCallData(account, market, prices){
+function positionsCallData(account){
+  var n = function(x){ return pad32(BigInt(x).toString(16)); };
+  return GMX.selPos + pad32(GMX.dataStore) + pad32(account) + n(0) + n(20);
+}
+function decodePositionMarkets(hex, account){
+  var w = String(hex).replace(/^0x/, '').match(/.{64}/g) || [];
+  if (w.length < 2) return null;
+  var off = Number(BigInt('0x' + w[0])) / 32, n = Number(BigInt('0x' + w[off]));
+  if (!(n >= 0 && n < 100) || w.length !== off + 1 + n * 19) return null;
+  var out = [];
+  for (var i = 0; i < n; i++){
+    var b = off + 1 + i * 19;
+    if (('0x' + w[b].slice(24)) !== String(account).toLowerCase()) return null;
+    out.push('0x' + w[b + 1].slice(24));
+  }
+  return out;
+}
+function infoCallData(account, markets, prices){
   var n = function(x){ return pad32(BigInt(x).toString(16)); };
   var pr = function(p){ return n(p.min) + n(p.max); };
-  var head = [pad32(GMX.dataStore), pad32(GMX.referral), pad32(account), n(256), n(320), pad32(GMX.ZERO), n(0), n(20)].join('');
-  var mk = n(1) + pad32(market);
-  var pp = n(1) + pr(prices.index) + pr(prices.long) + pr(prices.short);
+  var N = markets.length;
+  var head = [pad32(GMX.dataStore), pad32(GMX.referral), pad32(account), n(256), n(256 + 32 + 32 * N), pad32(GMX.ZERO), n(0), n(20)].join('');
+  var mk = n(N) + markets.map(pad32).join('');
+  var pp = n(N) + prices.map(function(p){ return pr(p.index) + pr(p.long) + pr(p.short); }).join('');
   return GMX.selInfo + head + mk + pp;
 }
 function toInt(wd){ var v = BigInt('0x' + wd); return v >= (1n << 255n) ? v - (1n << 256n) : v; }
@@ -578,20 +596,27 @@ function loadPosition(){
   if (!/^0x[0-9a-fA-F]{40}$/.test(addr)){ note.textContent = 'Enter a full 0x wallet address (42 characters).'; return; }
   var acct = addr.toLowerCase();
   note.textContent = 'Reading GMX...';
-  var step = 'market lookup';
-  Promise.all([rpc(GMX.reader, marketCallData(GMX.btcMarket)), getJson('/prices/tickers')]).then(function(res){
-    step = 'prices';
-    var mk = decodeMarket(res[0]);
-    if (!mk) throw new Error('market');
-    var find = function(addrx){
-      var t = res[1].filter(function(x){ return String(x.tokenAddress).toLowerCase() === addrx.toLowerCase(); })[0];
-      if (!t) throw new Error('price');
-      return {min:BigInt(t.minPrice), max:BigInt(t.maxPrice), raw:t};
-    };
-    var pi = find(mk.indexToken), pl = find(mk.longToken), ps = find(mk.shortToken);
-    S.cur = Math.round((Number(pi.min) + Number(pi.max)) / 2 / 1e22 * 100) / 100;
-    step = 'position and fees call';
-    return rpc(GMX.reader, infoCallData(acct, GMX.btcMarket, {index:pi, long:pl, short:ps}));
+  var step = 'listing your positions';
+  Promise.all([rpc(GMX.reader, positionsCallData(acct)), getJson('/prices/tickers')]).then(function(res){
+    var markets = decodePositionMarkets(res[0], acct);
+    if (!markets) throw new Error('unrecognized positions layout');
+    var uniq = markets.filter(function(m, i){ return markets.indexOf(m) === i; });
+    if (uniq.indexOf(GMX.btcMarket) < 0) throw new Error('no BTC/USD position');
+    step = 'market lookup';
+    return Promise.all(uniq.map(function(m){ return rpc(GMX.reader, marketCallData(m)); })).then(function(rs){
+      var tick = res[1];
+      var find = function(addrx){
+        var t = tick.filter(function(x){ return String(x.tokenAddress).toLowerCase() === addrx.toLowerCase(); })[0];
+        if (!t) throw new Error('no price for ' + addrx.slice(0, 8));
+        return {min:BigInt(t.minPrice), max:BigInt(t.maxPrice)};
+      };
+      step = 'prices';
+      var prices = rs.map(function(r){ var mk = decodeMarket(r); if (!mk) throw new Error('market'); return {index:find(mk.indexToken), long:find(mk.longToken), short:find(mk.shortToken)}; });
+      var btcI = uniq.indexOf(GMX.btcMarket);
+      S.cur = Math.round((Number(prices[btcI].index.min) + Number(prices[btcI].index.max)) / 2 / 1e22 * 100) / 100;
+      step = 'position and fees call';
+      return rpc(GMX.reader, infoCallData(acct, uniq, prices));
+    });
   }).then(function(hex){
     step = 'reading the result';
     var d = decodeInfo(hex, acct);
